@@ -9,10 +9,10 @@ export async function POST(request) {
     if (status) {
       fields['Status'] = status;
       if (status === 'Printed') {
-        fields['Printed Date'] = new Date().toISOString().split('T')[0];
+        fields['Printed Date'] = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
       }
       if (status === 'Issued') {
-        fields['Issued Date'] = new Date().toISOString().split('T')[0];
+        fields['Issued Date'] = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
       }
       if (status === 'Pending') {
         fields['Printed Date'] = null;
