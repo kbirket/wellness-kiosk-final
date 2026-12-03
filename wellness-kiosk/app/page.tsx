@@ -436,6 +436,15 @@ const getBaseRate = (p, b) => {
     return (parseInt(pb[1]) - parseInt(pa[1])) || (parseInt(pb[0]) - parseInt(pa[0]));
   };
 
+  // PHC (HD6) and the Health Foundation comp their people, so they never get billed.
+  // Keeping them in the corporate list made the billing confusing, so they live on their own tab.
+  const COMPED_SPONSOR_KEYS = ['hd6', 'hchf', 'phc', 'patterson', 'health foundation'];
+  const isCompedPartner = (cp) => {
+    if (!cp) return false;
+    const hay = ((cp.name || '') + ' ' + (cp.sponsorMatch || '')).toLowerCase();
+    return COMPED_SPONSOR_KEYS.some(k => hay.indexOf(k) !== -1);
+  };
+
   const loadCorpCharges = async () => {
     try {
       const res = await window.fetch('/api/get-corporate-charges', { cache: 'no-store' });
@@ -456,6 +465,7 @@ const getBaseRate = (p, b) => {
     already.forEach(c => { if (c.memberRecId) alreadyFor[c.companyId + '|' + c.memberRecId] = true; });
     const rows = [];
     corporatePartners.forEach(cp => {
+      if (isCompedPartner(cp)) return; // comped — nothing to bill
       membersRef.current
         .filter(m => m.sponsorName === cp.sponsorMatch && m.status !== 'INACTIVE' && !m.inactive)
         .forEach(m => {
@@ -1891,11 +1901,11 @@ var showToast = function(message, type, duration) { setToast({ message: message,
         <div className="p-8 border-b border-white/10 flex justify-center"><img src={LOGO_URL} alt="Logo" className="h-10 opacity-90 drop-shadow-md" /></div>
         <div className="p-6"><div className="flex items-center gap-3 mb-4"><div className="w-10 h-10 rounded-lg bg-[#f59e0b] flex items-center justify-center font-bold text-lg text-[#001f3f]">{user?.name.charAt(0)}</div><div><p className="text-sm font-bold leading-none">{user?.name}</p><p className="text-[11px] text-white/50">{user?.role === 'business' ? 'Business Office' : `@${user?.username}`}</p></div></div><button onClick={handleLogout} className="flex items-center gap-2 text-xs text-white/40 hover:text-white transition-colors"><LogOut size={14} /> Sign Out</button></div>
         <div className="px-4 mb-8"><p className="px-2 text-[10px] font-bold text-white/30 uppercase tracking-widest mb-3">Viewing</p><div className="space-y-1">{[{k:'both',c:'#ffffff'},{k:'harper',c:'#f59e0b'},{k:'anthony',c:'#1080ad'}].map(item => (<button key={item.k} onClick={() => { setViewingCenter(item.k); localStorage.setItem('wellnessCenter', item.k); }} className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-all ${viewingCenter === item.k ? 'bg-white/20 font-bold' : 'text-white/60 hover:bg-white/5'}`}><span className="w-1.5 h-6 rounded-full" style={{ backgroundColor: item.c }} />{item.k === 'both' ? 'Both Centers' : `${item.k.charAt(0).toUpperCase() + item.k.slice(1)}`}</button>))}</div></div>
-        <nav className="flex-1 px-4 space-y-1">{[{id:'dashboard',label:'Dashboard',icon:<LayoutDashboard size={18}/>},{id:'members',label:'Members',icon:<Users size={18}/>},{id:'classes',label:'Classes',icon:<Calendar size={18}/>},{id:'badge',label:'Staff Check-In',icon:<QrCode size={18}/>},{id:'notif',label:'Notifications',icon:<Bell size={18}/>},{id:'visitors',label:'Visitors',icon:<Eye size={18}/>},{id:'corporate',label:'Corporate',icon:<Briefcase size={18}/>},{id:'payments',label:'Payments',icon:<CreditCard size={18}/>},{id:'cardqueue',label:'Card Queue',icon:<QrCode size={18}/>,adminOnly:true},{id:'mycards',label:'My Card Requests',icon:<QrCode size={18}/>,directorOnly:true},{id:'reports',label:'Reports',icon:<FileText size={18}/>},{id:'changelog',label:'Change Log',icon:<FileText size={18}/>},{id:'help',label:'Help & Training',icon:<HelpCircle size={18}/>}].filter(item => { if (user?.role === 'business') return ['reports', 'corporate'].includes(item.id); if (item.adminOnly) return user?.role === 'admin'; if (item.directorOnly) return user?.role !== 'admin'; return true; }).map(item => { const pendingCardCount = cardQueue.filter(c => c.status === 'Pending').length; return (<button key={item.id} onClick={() => { setActiveTab(item.id); setKioskInput(''); setHelpSearch(''); if (item.id === 'changelog') loadChangeLog(); if (item.id === 'corporate') { loadCorpCharges().then(cs => generateThisMonth(cs)); } }} className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all ${activeTab === item.id ? 'bg-[#1080ad] text-white font-bold' : 'text-white/60 hover:bg-white/5'}`}>{item.icon} {item.label}{item.id === 'notif' && stats.overdue > 0 && <span className="ml-auto w-5 h-5 rounded-full bg-red-500 text-[10px] flex items-center justify-center font-bold tracking-tight">{stats.overdue}</span>}{item.id === 'cardqueue' && pendingCardCount > 0 && <span className="ml-auto w-5 h-5 rounded-full bg-[#dba51f] text-[10px] flex items-center justify-center font-bold tracking-tight">{pendingCardCount}</span>}{item.id === 'mycards' && (function() { var n = cardQueue.filter(function(c) { if (c.status !== 'Pending') return false; if (c.requestedBy && user?.name && c.requestedBy === user.name) return true; var mm = members.find(function(x) { return x.airtableId === c.memberRecId; }); if (!mm || !mm.center || !user?.center) return false; if (user.center === 'both') return true; return mm.center.toLowerCase().includes(user.center.toLowerCase()); }).length; return n > 0 ? <span className="ml-auto w-5 h-5 rounded-full bg-[#dba51f] text-[10px] flex items-center justify-center font-bold tracking-tight">{n}</span> : null; })()}</button>); })}</nav>
+        <nav className="flex-1 px-4 space-y-1">{[{id:'dashboard',label:'Dashboard',icon:<LayoutDashboard size={18}/>},{id:'members',label:'Members',icon:<Users size={18}/>},{id:'classes',label:'Classes',icon:<Calendar size={18}/>},{id:'badge',label:'Staff Check-In',icon:<QrCode size={18}/>},{id:'notif',label:'Notifications',icon:<Bell size={18}/>},{id:'visitors',label:'Visitors',icon:<Eye size={18}/>},{id:'corporate',label:'Corporate',icon:<Briefcase size={18}/>},{id:'comped',label:'PHC / HCHF',icon:<ShieldCheck size={18}/>},{id:'payments',label:'Payments',icon:<CreditCard size={18}/>},{id:'cardqueue',label:'Card Queue',icon:<QrCode size={18}/>,adminOnly:true},{id:'mycards',label:'My Card Requests',icon:<QrCode size={18}/>,directorOnly:true},{id:'reports',label:'Reports',icon:<FileText size={18}/>},{id:'changelog',label:'Change Log',icon:<FileText size={18}/>},{id:'help',label:'Help & Training',icon:<HelpCircle size={18}/>}].filter(item => { if (user?.role === 'business') return ['reports', 'corporate', 'comped'].includes(item.id); if (item.adminOnly) return user?.role === 'admin'; if (item.directorOnly) return user?.role !== 'admin'; return true; }).map(item => { const pendingCardCount = cardQueue.filter(c => c.status === 'Pending').length; return (<button key={item.id} onClick={() => { setActiveTab(item.id); setKioskInput(''); setHelpSearch(''); if (item.id === 'changelog') loadChangeLog(); if (item.id === 'corporate') { loadCorpCharges().then(cs => generateThisMonth(cs)); } }} className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all ${activeTab === item.id ? 'bg-[#1080ad] text-white font-bold' : 'text-white/60 hover:bg-white/5'}`}>{item.icon} {item.label}{item.id === 'notif' && stats.overdue > 0 && <span className="ml-auto w-5 h-5 rounded-full bg-red-500 text-[10px] flex items-center justify-center font-bold tracking-tight">{stats.overdue}</span>}{item.id === 'cardqueue' && pendingCardCount > 0 && <span className="ml-auto w-5 h-5 rounded-full bg-[#dba51f] text-[10px] flex items-center justify-center font-bold tracking-tight">{pendingCardCount}</span>}{item.id === 'mycards' && (function() { var n = cardQueue.filter(function(c) { if (c.status !== 'Pending') return false; if (c.requestedBy && user?.name && c.requestedBy === user.name) return true; var mm = members.find(function(x) { return x.airtableId === c.memberRecId; }); if (!mm || !mm.center || !user?.center) return false; if (user.center === 'both') return true; return mm.center.toLowerCase().includes(user.center.toLowerCase()); }).length; return n > 0 ? <span className="ml-auto w-5 h-5 rounded-full bg-[#dba51f] text-[10px] flex items-center justify-center font-bold tracking-tight">{n}</span> : null; })()}</button>); })}</nav>
       </aside>
 
       <main className="flex-1 p-10 h-screen overflow-y-auto relative print:m-0 print:p-0 print:h-auto print:overflow-visible">
-        <div className="mb-6 print:hidden">{['members', 'payments', 'visitors', 'corporate', 'badge'].indexOf(activeTab) === -1 && <h2 className="text-3xl font-bold text-[#001f3f] capitalize tracking-tight">{activeTab === 'notif' ? 'Notifications' : activeTab === 'help' ? '' : activeTab}</h2>}{activeTab !== 'help' && <p className="text-sm text-slate-400 font-medium">{viewingCenter === 'both' ? 'All Centers' : viewingCenter.charAt(0).toUpperCase() + viewingCenter.slice(1) + ' Center'} · {currentDateString}</p>}</div>
+        <div className="mb-6 print:hidden">{['members', 'payments', 'visitors', 'corporate', 'comped', 'badge'].indexOf(activeTab) === -1 && <h2 className="text-3xl font-bold text-[#001f3f] capitalize tracking-tight">{activeTab === 'notif' ? 'Notifications' : activeTab === 'help' ? '' : activeTab}</h2>}{activeTab !== 'help' && <p className="text-sm text-slate-400 font-medium">{viewingCenter === 'both' ? 'All Centers' : viewingCenter.charAt(0).toUpperCase() + viewingCenter.slice(1) + ' Center'} · {currentDateString}</p>}</div>
 
         {activeTab === 'dashboard' && (() => {
           const today = new Date(); const todayStr = today.toDateString(); const weekFromNow = new Date(today.getTime() + 7*24*60*60*1000);
@@ -2217,7 +2227,112 @@ var showToast = function(message, type, duration) { setToast({ message: message,
           )}
         </div>)}
 
+{activeTab === 'comped' && (() => {
+  const compedPartners = corporatePartners.filter(cp => isCompedPartner(cp));
+  const scoped = (mem) => {
+    if (viewingCenter === 'both') return true;
+    return !!(mem.center && mem.center.toLowerCase().includes(viewingCenter));
+  };
+  const rosterFor = (cp) => members
+    .filter(mem => mem.sponsorName === cp.sponsorMatch && scoped(mem))
+    .sort((a, b) => String(a.lastName || '').localeCompare(String(b.lastName || '')));
+  const lastVisitFor = (mem) => {
+    const full = ((mem.firstName || '') + ' ' + (mem.lastName || '')).toLowerCase().trim();
+    let newest = null;
+    visits.forEach(v => {
+      if (!v.time || String(v.name || '').toLowerCase().trim() !== full) return;
+      const d = new Date(v.time);
+      if (isNaN(d.getTime())) return;
+      if (!newest || d > newest) newest = d;
+    });
+    return newest;
+  };
+  const allComped = compedPartners.reduce((acc, cp) => acc.concat(rosterFor(cp)), []);
+  const activeCount = allComped.filter(m => !m.inactive && m.status !== 'INACTIVE').length;
+  const sinceCutoff = new Date(); sinceCutoff.setDate(sinceCutoff.getDate() - 30);
+  const visitedRecently = allComped.filter(m => { const lv = lastVisitFor(m); return lv && lv >= sinceCutoff; }).length;
+
+  return (
+  <div className="space-y-6">
+    <div className="mb-4">
+      <h2 className="text-3xl font-bold text-[#001f3f] tracking-tight">PHC / HCHF Memberships</h2>
+      <p className="text-slate-600 font-medium">Comped memberships through Hospital District No. 6 and the Health Foundation. Nothing here is billed or invoiced.</p>
+    </div>
+
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Comped Members</p>
+        <p className="text-2xl font-black text-[#001f3f]">{allComped.length}</p>
+      </div>
+      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Active</p>
+        <p className="text-2xl font-black text-[#16a34a]">{activeCount}</p>
+      </div>
+      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Used In 30 Days</p>
+        <p className="text-2xl font-black text-[#1080ad]">{visitedRecently}</p>
+      </div>
+      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-1">Billed</p>
+        <p className="text-2xl font-black text-slate-400">$0</p>
+      </div>
+    </div>
+
+    {compedPartners.length === 0 && (
+      <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 text-center">
+        <p className="font-bold text-[#001f3f] mb-1">No comped sponsors found.</p>
+        <p className="text-sm font-medium text-slate-600">This tab picks up any corporate partner whose name includes HD6, HCHF, PHC, Patterson or Health Foundation. If one is missing, check how it is spelled on the Corporate tab.</p>
+      </div>
+    )}
+
+    {compedPartners.map(cp => {
+      const roster = rosterFor(cp);
+      return (
+        <ProListCard key={cp.id} title={cp.name} actions={<span className="text-[10px] font-black text-[#dba51f] uppercase tracking-widest bg-yellow-50 border border-yellow-200 px-3 py-1 rounded-full">Comped · {roster.length} {roster.length === 1 ? 'person' : 'people'}</span>}>
+          {roster.length === 0 ? (
+            <p className="text-sm font-medium text-slate-600 italic">Nobody is currently sponsored by {cp.name}{viewingCenter !== 'both' ? ' at this center' : ''}.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className="text-left py-2 px-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">Name</th>
+                    <th className="text-left py-2 px-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">ID</th>
+                    <th className="text-left py-2 px-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">Center</th>
+                    <th className="text-left py-2 px-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">Plan</th>
+                    <th className="text-left py-2 px-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">Status</th>
+                    <th className="text-left py-2 px-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">Last Visit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {roster.map(mem => {
+                    const lv = lastVisitFor(mem);
+                    const isOut = mem.inactive || mem.status === 'INACTIVE';
+                    return (
+                      <tr key={mem.airtableId} className="border-b border-slate-100 last:border-0">
+                        <td className="py-2 px-2 font-bold text-[#001f3f]">{mem.firstName} {mem.lastName}{mem.familyName ? <span className="ml-2 text-[10px] font-black text-[#f59e0b] uppercase tracking-widest">Family</span> : null}</td>
+                        <td className="py-2 px-2 font-mono text-xs font-bold text-slate-700">{mem.id || '—'}</td>
+                        <td className="py-2 px-2 font-medium text-slate-700">{mem.center || '—'}</td>
+                        <td className="py-2 px-2 font-medium text-slate-700">{mem.type || '—'}</td>
+                        <td className="py-2 px-2">
+                          <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-full ${isOut ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-green-50 text-green-700 border border-green-200'}`}>{isOut ? 'Inactive' : 'Active'}</span>
+                        </td>
+                        <td className="py-2 px-2 font-medium text-slate-700">{lv ? lv.toLocaleDateString('en-US') : <span className="text-slate-500 italic">never</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </ProListCard>
+      );
+    })}
+  </div>);
+})()}
+
 {activeTab === 'corporate' && (() => { 
+  const payingPartners = corporatePartners.filter(c => !isCompedPartner(c));
   const SPLIT_CORPS = ['Harper Industries', 'USD 361', 'Harper County', 'SCTelcom', 'HD6', 'HCHF'];
   const isSplitPayer = (cp) => SPLIT_CORPS.some(sc => (cp.name || '').toLowerCase().includes(sc.toLowerCase()) || (cp.sponsorMatch || '').toLowerCase().includes(sc.toLowerCase()));
   const centerOfCharge = (c) => {
@@ -2515,13 +2630,13 @@ var showToast = function(message, type, duration) { setToast({ message: message,
               <Search className="text-slate-300 shrink-0" size={18} />
               <input className="flex-1 outline-none text-sm font-medium text-[#001f3f] placeholder-slate-300" placeholder="Search corporate partners..." value={corpSearch} onChange={e => setCorpSearch(e.target.value)} />
               {corpSearch && <button onClick={() => setCorpSearch('')} className="text-slate-300 hover:text-red-400 transition-colors"><X size={16}/></button>}
-              <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest shrink-0">{corporatePartners.filter(c => c.name.toLowerCase().includes(corpSearch.toLowerCase())).length} of {corporatePartners.length}</span>
+              <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest shrink-0">{payingPartners.filter(c => c.name.toLowerCase().includes(corpSearch.toLowerCase())).length} of {payingPartners.length}</span>
             </div>
             <div className="space-y-3">
-              {corporatePartners.filter(c => c.name.toLowerCase().includes(corpSearch.toLowerCase())).length === 0 && (
+              {payingPartners.filter(c => c.name.toLowerCase().includes(corpSearch.toLowerCase())).length === 0 && (
                 <div className="text-center py-12 text-slate-400 font-medium italic">No corporate partners match your search.</div>
               )}
-              {corporatePartners.filter(c => c.name.toLowerCase().includes(corpSearch.toLowerCase())).map(corp => {
+              {payingPartners.filter(c => c.name.toLowerCase().includes(corpSearch.toLowerCase())).map(corp => {
                  const isUsageBased = !!corp.usageBased;
                  const corpMembers = members.filter(mem => mem.sponsorName === corp.sponsorMatch);
                  let totalOwed = 0; let totalPeriodVisits = 0;
