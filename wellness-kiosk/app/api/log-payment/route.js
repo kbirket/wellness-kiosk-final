@@ -69,7 +69,7 @@ export async function POST(request) {
     const payFields = {
       "Member": [airtableId],
       "Amount": payAmount,
-      "Payment Date": paymentDate || new Date().toISOString().split('T')[0],
+      "Payment Date": paymentDate || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),
       "Payment Method": payMethod,
       "Status": "Completed",
       "Notes": noteText
