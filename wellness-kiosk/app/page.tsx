@@ -3137,6 +3137,40 @@ const memberRefundsTotal = payments.filter(p => { if (!p.date || !p.isRefund || 
             return sum + c.amount;
           }, 0);
 
+          // which companies actually paid in this period, and how much
+          const corpPaidByCompany = (function() {
+            const buckets = {};
+            corpCharges.forEach(function(c) {
+              if (c.status !== 'Paid' || !c.paidDate) return;
+              const d = new Date(c.paidDate + 'T00:00:00');
+              if (isNaN(d.getTime())) return;
+              const inThisPeriod = isCustomRange
+                ? (d >= rangeStart && d <= rangeEnd)
+                : (d.getFullYear() === y && targetMonths.includes(d.getMonth()));
+              if (!inThisPeriod) return;
+              if (viewingCenter !== 'both') {
+                const mm = members.find(x => x.airtableId === c.memberRecId);
+                const isHarper = mm && mm.center && mm.center.toLowerCase().includes('harper');
+                if (viewingCenter === 'harper' && !isHarper) return;
+                if (viewingCenter === 'anthony' && isHarper) return;
+              }
+              const cp = corporatePartners.find(x => x.id === c.companyId);
+              const key = (cp && cp.name) || 'Unassigned';
+              if (!buckets[key]) buckets[key] = { name: key, amount: 0, people: {}, months: {} };
+              buckets[key].amount += c.amount;
+              if (c.memberRecId) buckets[key].people[c.memberRecId] = true;
+              if (c.month) buckets[key].months[c.month] = true;
+            });
+            return Object.keys(buckets).map(function(k) {
+              return {
+                name: buckets[k].name,
+                amount: buckets[k].amount,
+                peopleCount: Object.keys(buckets[k].people).length,
+                monthCount: Object.keys(buckets[k].months).length
+              };
+            }).sort(function(a, b) { return b.amount - a.amount; });
+          })();
+
           const totalCollected = actualRevenue + corpCollected + visitorRevenue;
           const expectedRevenue = paidMembers.reduce((sum, m) => sum + (parseFloat(String(m.monthlyRate).replace(/[^0-9.]/g, '')) || 0), 0);
           const collectionRate = expectedRevenue > 0 ? Math.round((totalCollected / expectedRevenue) * 100) : 0;
@@ -3619,6 +3653,29 @@ ${(function() { var classNames = ['Low-Impact Aerobics', 'Sit & Get Fit', 'Modif
                         <p className="text-[10px] font-black text-red-600 uppercase tracking-widest mb-1">Outstanding</p>
                         <p className="text-2xl font-black text-red-500">${Math.round(Math.max(0, (viewingCenter === 'harper' ? 1000 : viewingCenter === 'anthony' ? 4000 : 5000) - totalCollected)).toLocaleString()}</p>
                       </div>
+                    </div>
+
+                    {/* who paid, company by company */}
+                    <div className="mt-4 bg-purple-50 border border-purple-100 rounded-xl p-4">
+                      <div className="flex justify-between items-center mb-3">
+                        <p className="text-[10px] font-black text-purple-600 uppercase tracking-widest">Corporate Payments Received ({displayPeriod})</p>
+                        <p className="text-sm font-black text-[#8b5cf6]">${Math.round(corpCollected).toLocaleString()}</p>
+                      </div>
+                      {corpPaidByCompany.length > 0 ? (
+                        <div className="space-y-1">
+                          {corpPaidByCompany.map(function(row) { return (
+                            <div key={row.name} className="flex justify-between items-center bg-white rounded-lg px-3 py-2 border border-purple-100">
+                              <div>
+                                <p className="text-sm font-black text-[#001f3f]">{row.name}</p>
+                                <p className="text-[11px] font-bold text-slate-600">{row.peopleCount} {row.peopleCount === 1 ? 'employee' : 'employees'}{row.monthCount > 1 ? ' · ' + row.monthCount + ' months' : ''}</p>
+                              </div>
+                              <p className="text-base font-black text-[#8b5cf6]">${Math.round(row.amount).toLocaleString()}</p>
+                            </div>
+                          ); })}
+                        </div>
+                      ) : (
+                        <p className="text-sm font-bold text-slate-600">No corporate payments recorded in this period.</p>
+                      )}
                     </div>
                   </div>
                 </div>
