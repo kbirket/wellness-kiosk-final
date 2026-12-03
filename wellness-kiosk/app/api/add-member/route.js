@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
+
+const ZONE = 'America/Chicago';
+
 function generatePIN() {
   let pin;
   do {
@@ -7,15 +10,32 @@ function generatePIN() {
   } while (pin === '0000' || pin === '1111');
   return pin;
 }
+
+// One month on from the given date, clamped so Jan 31 does not land in March.
+function monthAfter(ymd) {
+  const parts = String(ymd).split('-');
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return '';
+  const lastOfNext = new Date(y, m + 2, 0).getDate();
+  const target = new Date(y, m + 1, Math.min(d, lastOfNext));
+  return target.toLocaleDateString('en-CA');
+}
+
 export async function POST(request) {
   const baseId = process.env.AIRTABLE_BASE_ID;
   const token = process.env.AIRTABLE_PAT;
   const tableName = process.env.AIRTABLE_TABLE_NAME || 'Members';
   try {
     const body = await request.json();
-    const today = new Date().toISOString().split('T')[0];
+    // The server runs in UTC, so stamp the Kansas date, not the server's.
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: ZONE });
+    const startDate = body.startDate || today;
+    // A member without a renewal date never reads as overdue, so never leave it blank.
+    const nextPayment = body.nextPayment || monthAfter(startDate);
     const newPIN = generatePIN();
-    // 1. Create the main fields object
+
     const fields = {
       "First Name": body.firstName,
       "Last Name": body.lastName,
@@ -32,7 +52,7 @@ export async function POST(request) {
       "Billing Method": body.billingMethod || "Month-to-Month",
       "Password": newPIN,
       "Membership Status": "ACTIVE",
-      "Start Date": body.startDate || today,
+      "Start Date": startDate,
       "Needs Orientation": body.needsOrientation,
       "Orientation Anthony": body.orientationAnthony !== undefined ? body.orientationAnthony : !body.needsOrientation,
       "Orientation Harper": body.orientationHarper !== undefined ? body.orientationHarper : !body.needsOrientation,
@@ -42,9 +62,11 @@ export async function POST(request) {
       "Paperwork Completed Date": body.paperworkCompletedDate || '',
       ...(body.corporateSponsor ? { "Corporate Sponsor": body.corporateSponsor } : {}),
     };
-    // 2. Attach the discount fields safely OUTSIDE the object
+
+    if (nextPayment) fields["Next Payment Due"] = nextPayment;
     if (body.discountCode) fields["Discount Code"] = body.discountCode;
     if (body.discountExpiration) fields["Discount Expiration"] = body.discountExpiration;
+
     const response = await fetch(`https://api.airtable.com/v0/${baseId}/${tableName}`, {
       method: 'POST',
       headers: {
@@ -60,7 +82,7 @@ export async function POST(request) {
     if (data.error) {
       return NextResponse.json({ success: false, error: data.error.message || "Airtable Error" }, { status: 400 });
     }
-    return NextResponse.json({ success: true, pin: newPIN, airtableId: data.records && data.records[0] ? data.records[0].id : null, data: data });
+    return NextResponse.json({ success: true, pin: newPIN, nextPayment, airtableId: data.records && data.records[0] ? data.records[0].id : null, data: data });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
