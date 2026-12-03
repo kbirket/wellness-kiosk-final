@@ -2925,43 +2925,33 @@ var showToast = function(message, type, duration) { setToast({ message: message,
           });
 
           // 3. Build corporate payment entries for this period
+          // 3. Corporate payments, read from the charge rows on the date the money came in.
+          //    Same source and same date basis the Reports screen uses, so the two match.
+          //    (It used to re-add today's roster rates and file them under the billed month,
+          //     so a November bill paid in December showed up in November at the wrong amount.)
           var corpPayEntries = [];
-          corporatePartners.forEach(function(cp) {
-            var entries = [];
-                        var entryInPeriod = function(key) {
-              if (!key) return false;
-              var kp = key.split('-');
-              if (kp.length !== 2) return false;
-              var kYr = parseInt(kp[1]);
-              var kMo = parseInt(kp[0]) - 1;
-              if (isNaN(kYr) || isNaN(kMo)) return false;
-              if (isCustomP) { var kd = new Date(kYr, kMo, 1); return kd >= new Date(rStartP.getFullYear(), rStartP.getMonth(), 1) && kd <= rEndP; }
-              return kYr === yr && targetMonthsP.indexOf(kMo) !== -1;
-            };
-            if (cp.paidMonths) cp.paidMonths.split(',').forEach(function(e) { var parts = e.split(':'); if (entryInPeriod(parts[0])) entries.push({ method: parts[1] || 'Logged', center: 'Both' }); });
-            if (cp.paidMonthsHarper) cp.paidMonthsHarper.split(',').forEach(function(e) { var parts = e.split(':'); if (entryInPeriod(parts[0])) entries.push({ method: parts[1] || 'Logged', center: 'Harper' }); });
-            if (cp.paidMonthsAnthony) cp.paidMonthsAnthony.split(',').forEach(function(e) { var parts = e.split(':'); if (entryInPeriod(parts[0])) entries.push({ method: parts[1] || 'Logged', center: 'Anthony' }); });
-            if (entries.length === 0) return;
-            var corpMembers = members.filter(function(mm) { return mm.sponsorName === cp.sponsorMatch && mm.status === 'ACTIVE'; });
-            if (viewingCenter !== 'both') corpMembers = corpMembers.filter(function(mm) { return mm.center && mm.center.toLowerCase().includes(viewingCenter); });
-            var corpTotal = 0;
-            var famPrimaries = {};
-            corpMembers.forEach(function(cm) {
-              if (cm.familyName) {
-                var rate = parseFloat(String(cm.monthlyRate).replace(/[^0-9.]/g, '')) || 0;
-                if (!famPrimaries[cm.familyName] || rate > famPrimaries[cm.familyName].rate) famPrimaries[cm.familyName] = { id: cm.airtableId, rate: rate };
-              }
-            });
-            corpMembers.forEach(function(cm) {
-              var rate = parseFloat(String(cm.monthlyRate).replace(/[^0-9.]/g, '')) || 0;
-              if (cm.familyName && famPrimaries[cm.familyName] && famPrimaries[cm.familyName].id !== cm.airtableId) rate = 0;
-              corpTotal += rate;
-            });
-            entries.forEach(function(ent) {
-              if (viewingCenter !== 'both' && ent.center !== 'Both' && ent.center.toLowerCase() !== viewingCenter) return;
-              corpPayEntries.push({ company: cp.name, amount: corpTotal, method: ent.method, center: ent.center, memberCount: corpMembers.length });
-            });
+          var corpGroups = {};
+          corpCharges.forEach(function(c) {
+            if (c.status !== 'Paid' || !c.paidDate) return;
+            if (!inPeriodP(c.paidDate)) return;
+            var cp = corporatePartners.find(function(x) { return x.id === c.companyId; });
+            if (isCompedPartner(cp)) return;
+            var mem = members.find(function(x) { return x.airtableId === c.memberRecId; });
+            var memCenter = (mem && mem.center) ? (mem.center.toLowerCase().indexOf('harper') !== -1 ? 'Harper' : 'Anthony') : '';
+            if (viewingCenter !== 'both') {
+              if (!memCenter || memCenter.toLowerCase() !== viewingCenter.toLowerCase()) return;
+            }
+            var gkey = c.companyId + '|' + c.paidDate + '|' + (c.paymentMethod || 'Logged') + '|' + memCenter;
+            if (!corpGroups[gkey]) corpGroups[gkey] = { company: (cp && cp.name) || 'Unassigned', amount: 0, method: c.paymentMethod || 'Logged', center: memCenter || 'Both', date: c.paidDate, months: {}, people: {} };
+            corpGroups[gkey].amount += (parseFloat(c.amount) || 0);
+            if (c.month) corpGroups[gkey].months[c.month] = true;
+            if (c.memberRecId) corpGroups[gkey].people[c.memberRecId] = true;
           });
+          Object.keys(corpGroups).forEach(function(k) {
+            var g = corpGroups[k];
+            corpPayEntries.push({ company: g.company, amount: g.amount, method: g.method, center: g.center, date: g.date, memberCount: Object.keys(g.people).length, monthLabels: Object.keys(g.months).sort(monthSort).map(monthLabel).join(', ') });
+          });
+          corpPayEntries.sort(function(a, b) { return String(b.date).localeCompare(String(a.date)) || String(a.company).localeCompare(String(b.company)); });
           var corpTotalCollected = corpPayEntries.reduce(function(s, e) { return s + e.amount; }, 0);
 
           // 4. Combine individual + visitor payments (corporate shown separately)
@@ -3113,12 +3103,14 @@ var showToast = function(message, type, duration) { setToast({ message: message,
                   </div>
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-purple-50 text-[11px] font-black text-purple-500 uppercase tracking-widest border-b border-purple-200">
-                      <tr><th className="px-6 py-3">Company</th><th className="px-4 py-3">Members</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Center</th></tr>
+                      <tr><th className="px-6 py-3">Company</th><th className="px-4 py-3">Date Paid</th><th className="px-4 py-3">Covers</th><th className="px-4 py-3">Members</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Center</th></tr>
                     </thead>
                     <tbody className="text-sm">{corpPayEntries.map(function(cp, idx) { return (
                       <tr key={idx} className="border-b border-purple-100 hover:bg-purple-50/40">
                         <td className="px-6 py-4 font-bold text-slate-800">{cp.company}</td>
-                        <td className="px-4 py-4 text-slate-500 text-xs font-bold">{cp.memberCount}</td>
+                        <td className="px-4 py-4 text-slate-700 text-xs font-bold">{cp.date ? new Date(cp.date + 'T00:00:00').toLocaleDateString('en-US') : '—'}</td>
+                        <td className="px-4 py-4 text-slate-700 text-xs font-bold">{cp.monthLabels || '—'}</td>
+                        <td className="px-4 py-4 text-slate-700 text-xs font-bold">{cp.memberCount}</td>
                         <td className="px-4 py-4 font-black text-[#8b5cf6]">${cp.amount.toFixed(2)}</td>
                         <td className="px-4 py-4"><span className="px-3 py-1 rounded-full text-[10px] font-black bg-purple-100 text-purple-700">{cp.method}</span></td>
                         <td className="px-4 py-4"><span className={'px-3 py-1 rounded-full text-[10px] font-black uppercase ' + (cp.center === 'Harper' ? 'bg-orange-100 text-orange-700' : cp.center === 'Anthony' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600')}>{cp.center}</span></td>
@@ -3233,7 +3225,24 @@ var showToast = function(message, type, duration) { setToast({ message: message,
             return { label, value: Math.round(value), color: colorMap[label] || '#64748b' };
           });
 
-const memberRefundsTotal = payments.filter(p => { if (!p.date || !p.isRefund || !isInPeriod(p.date)) return false; const mem = members.find(mm => mm.airtableId === p.memberRecId); if (!mem) return false; if (mem.type.includes('CORPORATE') || mem.sponsorName) return false; if (viewingCenter !== 'both' && (!mem.center || !mem.center.toLowerCase().includes(viewingCenter))) return false; return true; }).reduce((s, p) => s + (parseFloat(p.amount) || 0), 0); const actualRevenue = paidMembers.filter(m => payments.some(p => p.date && p.memberRecId === m.airtableId && !p.isRefund && isInPeriod(p.date))).reduce((sum, m) => sum + (parseFloat(String(m.monthlyRate).replace(/[^0-9.]/g, '')) || 0), 0) - memberRefundsTotal;          // corporate revenue comes from the same charge rows the company cards use,
+const memberRefundsTotal = payments.filter(p => { if (!p.date || !p.isRefund || !isInPeriod(p.date)) return false; const mem = members.find(mm => mm.airtableId === p.memberRecId); if (!mem) return false; if (mem.type.includes('CORPORATE') || mem.sponsorName) return false; if (viewingCenter !== 'both' && (!mem.center || !mem.center.toLowerCase().includes(viewingCenter))) return false; return true; }).reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+          // Money actually received from members, read straight off the payment records -
+          // the same rows the Payments tab lists, so the two screens agree to the penny.
+          // (It used to add up monthly rates instead, which drifted any time someone
+          //  prepaid, paid a different amount, or went inactive after paying.)
+          const actualRevenue = payments.filter(p => {
+            if (p.status === 'Cancelled') return false;
+            if (!p.date || !isInPeriod(p.date)) return false;
+            const mem = members.find(mm => mm.airtableId === p.memberRecId);
+            if (!mem) return false;
+            if (viewingCenter !== 'both') {
+              const vc = viewingCenter.toLowerCase();
+              const payCenter = p.center ? String(p.center).toLowerCase() : '';
+              if (payCenter) { if (payCenter.indexOf(vc) === -1) return false; }
+              else if (!mem.center || mem.center.toLowerCase().indexOf(vc) === -1) return false;
+            }
+            return true;
+          }).reduce((sum, p) => { const amt = parseFloat(p.amount) || 0; return sum + (p.isRefund ? -amt : amt); }, 0);          // corporate revenue comes from the same charge rows the company cards use,
           // counted on the date the money was actually received
           const corpCollected = corpCharges.reduce((sum, c) => {
             if (c.status !== 'Paid' || !c.paidDate) return sum;
