@@ -417,6 +417,7 @@ const getBaseRate = (p, b) => {
 
   const [corpCharges, setCorpCharges] = useState([]);
   const [openChargeMonths, setOpenChargeMonths] = useState({});
+  const [paySearch, setPaySearch] = useState('');
   const [chargesLoaded, setChargesLoaded] = useState(false);
   const [generatingCharges, setGeneratingCharges] = useState(false);
 
@@ -601,7 +602,7 @@ const handleSelfieUpload = async (imageData, memberId) => {
       console.log('[Wellness Hub] Corporate Partners raw:', data.records?.length, 'records', data.records?.map(r => r.fields['Company Name']));
       if (data.records) { setCorporatePartners(data.records.map(r => { const rawName = r.fields['Company Name']; const name = Array.isArray(rawName) ? rawName[0] : (rawName || ''); const rawMatch = r.fields['Sponsor Match']; const sponsorMatch = Array.isArray(rawMatch) ? rawMatch[0] : (rawMatch || name); return { id: r.id, name: String(name).trim(), sponsorMatch: String(sponsorMatch).trim(), contactName: r.fields['Contact Name'] || '', contactEmail: r.fields['Contact Email'] || '', paidMonths: r.fields['Paid Months'] || '', paidMonthsHarper: r.fields['Paid Months Harper'] || '', paidMonthsAnthony: r.fields['Paid Months Anthony'] || '', usageBased: !!r.fields['Usage Based'], address: r.fields['Street Address'] || '', city: r.fields['City'] || '', state: r.fields['State'] || 'KS', zip: r.fields['Zip'] || '' }; }).filter(p => p.name).sort((a,b) => a.name.localeCompare(b.name))); }
     }).catch(() => {});
-     logFetch('/api/get-payments').then(res => res.json()).then(data => { if (data.records) { setPayments(data.records.map(function(r) { var memberLink = r.fields['Member'] || []; var memberRecId = Array.isArray(memberLink) ? memberLink[0] || '' : memberLink; var refundOfLink = r.fields['Refund Of'] || []; var refundOfId = Array.isArray(refundOfLink) ? refundOfLink[0] || '' : refundOfLink; return { airtableId: r.id, memberRecId: String(memberRecId).trim(), memberId: r.fields['Member Lookup'] && Array.isArray(r.fields['Member Lookup']) ? r.fields['Member Lookup'][0] : (r.fields['Member Lookup'] || 'VISITOR'), amount: r.fields['Amount'] || 0, method: r.fields['Payment Method'] || 'Cash', date: r.fields['Payment Date'] || '', notes: r.fields['Notes'] || '', checkNumber: r.fields['Check Number'] || '', status: r.fields['Status'] || 'Completed', isRefund: !!r.fields['Is Refund'], refundOf: String(refundOfId).trim(), center: r.fields['Center'] || '' }; })); } }).catch(function() {});
+     logFetch('/api/get-payments').then(res => res.json()).then(data => { if (data.records) { setPayments(data.records.map(function(r) { var memberLink = r.fields['Member'] || []; var memberRecId = Array.isArray(memberLink) ? memberLink[0] || '' : memberLink; var refundOfLink = r.fields['Refund Of'] || []; var refundOfId = Array.isArray(refundOfLink) ? refundOfLink[0] || '' : refundOfLink; return { airtableId: r.id, memberRecId: String(memberRecId).trim(), memberId: r.fields['Member Lookup'] && Array.isArray(r.fields['Member Lookup']) ? r.fields['Member Lookup'][0] : (r.fields['Member Lookup'] || 'VISITOR'), amount: r.fields['Amount'] || 0, method: r.fields['Payment Method'] || 'Cash', date: r.fields['Payment Date'] || '', notes: r.fields['Notes'] || '', checkNumber: r.fields['Check Number'] || '', status: r.fields['Status'] || 'Completed', isRefund: !!r.fields['Is Refund'], refundOf: String(refundOfId).trim(), center: r.fields['Center'] || '', createdAt: r.createdTime || '' }; })); } }).catch(function() {});
         logFetch('/api/get-card-queue').then(res => res.json()).then(data => { if (data.records) { setCardQueue(data.records.map(function(r) { var memberLink = r.fields['Member'] || []; var memberRecId = Array.isArray(memberLink) ? memberLink[0] || '' : memberLink; return { airtableId: r.id, memberRecId: String(memberRecId).trim(), requestedBy: r.fields['Requested By'] || '', requestedDate: r.fields['Requested Date'] || '', note: r.fields['Note'] || '', status: r.fields['Status'] || 'Pending', printedDate: r.fields['Printed Date'] || '', issuedDate: r.fields['Issued Date'] || '', printType: r.fields['Print Type'] || 'Card', statusNote: r.fields['Status Note'] || '' }; })); } }).catch(function() {});     logFetch('/api/get-blocked-checkins').then(res => res.json()).then(data => { if (data.records) { setBlockedCheckins(data.records.map(function(r) { var memberLink = r.fields['Member'] || []; var memberRecId = Array.isArray(memberLink) ? memberLink[0] || '' : memberLink; return { airtableId: r.id, memberRecId: String(memberRecId).trim(), memberId: r.fields['Member ID'] || '', memberName: r.fields['Member Name'] || 'Unknown', timestamp: r.fields['Timestamp'] || '', reason: r.fields['Reason'] || '', center: r.fields['Center'] || '', outcome: r.fields['Outcome'] || 'Pending', notes: r.fields['Notes'] || '' }; })); } }).catch(function() {});     logFetch('/api/get-classes').then(res => res.json()).then(data => { if (data.records) { setAirtableClasses(data.records.map(function(r) { return { airtableId: r.id, name: r.fields['Name'] || 'Untitled', center: (r.fields['Center'] || 'Anthony').toLowerCase(), days: Array.isArray(r.fields['Days']) ? r.fields['Days'] : (r.fields['Days'] ? [r.fields['Days']] : []), time: r.fields['Start Time'] || '', startDate: r.fields['Start Date'] || '', endDate: r.fields['End Date'] || '', instructor: r.fields['Instructor'] || '', colorAccent: r.fields['Color Accent'] || 'Navy', archived: !!r.fields['Archived'], notes: r.fields['Notes'] || '' }; })); } }).catch(function() {});     logFetch('/api/get-class-overrides').then(res => res.json()).then(data => { if (data.records) { setClassOverrides(data.records.map(function(r) { var classLink = r.fields['Class'] || []; var classId = Array.isArray(classLink) ? classLink[0] || '' : classLink; return { airtableId: r.id, classId: classId, overrideDate: r.fields['Override Date'] || '', overrideType: r.fields['Override Type'] || '', reason: r.fields['Reason'] || '', overrideTime: r.fields['Override Time'] || '' }; })); } }).catch(function() {});     logFetch('/api/get-visitors').then(res => res.json()).then(data => {
       if (data.records) {
         setVisitors(data.records.map(r => ({
@@ -2841,7 +2842,19 @@ var showToast = function(message, type, duration) { setToast({ message: message,
           var corpTotalCollected = corpPayEntries.reduce(function(s, e) { return s + e.amount; }, 0);
 
           // 4. Combine individual + visitor payments (corporate shown separately)
-          var periodPayments = [...standardPayments, ...visitorPayments];
+          var payQuery = paySearch.trim().toLowerCase();
+          var matchesSearch = function(p) {
+            if (!payQuery) return true;
+            var mm = members.find(function(x) { return x.airtableId === p.memberRecId; });
+            var vv = !mm ? visitors.find(function(x) { return x.airtableId === p.memberRecId; }) : null;
+            var who = mm ? (mm.firstName + ' ' + mm.lastName + ' ' + (mm.id || ''))
+                    : vv ? ((vv.firstName || '') + ' ' + (vv.lastName || ''))
+                    : '';
+            var hay = [who, p.method, p.notes, p.checkNumber, p.date, p.amount != null ? String(p.amount) : '']
+              .join(' ').toLowerCase();
+            return hay.indexOf(payQuery) !== -1;
+          };
+          var periodPayments = [...standardPayments, ...visitorPayments].filter(matchesSearch);
 
         if (viewingCenter !== 'both') {
             var vc2 = viewingCenter.toLowerCase();
@@ -2901,6 +2914,25 @@ var showToast = function(message, type, duration) { setToast({ message: message,
                 })}
               </div>
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex items-center gap-3 flex-wrap">
+                  <div className="relative flex-1 min-w-[240px]">
+                    <input
+                      value={paySearch}
+                      onChange={function(e) { setPaySearch(e.target.value); }}
+                      placeholder="Search a name, member ID, check number, amount or note..."
+                      className="w-full p-3 pl-10 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-[#1080ad] focus:bg-white transition-colors"
+                    />
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 text-sm">&#128269;</span>
+                  </div>
+                  {paySearch ? (
+                    <>
+                      <span className="text-xs font-black uppercase tracking-widest text-slate-400">{periodPayments.length} match{periodPayments.length === 1 ? '' : 'es'}</span>
+                      <button onClick={function() { setPaySearch(''); }} className="text-xs font-bold text-slate-400 hover:text-[#1080ad] underline">Clear</button>
+                    </>
+                  ) : (
+                    <span className="text-xs font-black uppercase tracking-widest text-slate-300">Newest first, in the order they were entered</span>
+                  )}
+                </div>
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-slate-50 text-[11px] font-black text-slate-400 uppercase tracking-widest border-b">
                     <tr>
@@ -2915,7 +2947,15 @@ var showToast = function(message, type, duration) { setToast({ message: message,
                   <tbody className="text-sm">
                     {periodPayments.length === 0 ? (
                       <tr><td colSpan="7" className="text-center py-12 text-slate-400 font-medium italic">No payments logged for {monthName}.</td></tr>
-                    ) : periodPayments.sort((a,b) => new Date(b.date) - new Date(a.date)).map(function(p) {
+                    ) : periodPayments.sort(function(a, b) {
+                      // newest day first, and within a day the order they were actually entered
+                      var da = String(a.date || ''), db = String(b.date || '');
+                      if (da !== db) return db.localeCompare(da);
+                      var ca = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+                      var cb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+                      if (ca !== cb) return cb - ca;
+                      return String(b.airtableId || '').localeCompare(String(a.airtableId || ''));
+                    }).map(function(p) {
                       var memberMatch = members.find(m => m.airtableId === p.memberRecId);
                       var visitorMatch = !memberMatch ? visitors.find(v => v.airtableId === p.memberRecId) : null;
                       var mem = memberMatch || visitorMatch;
