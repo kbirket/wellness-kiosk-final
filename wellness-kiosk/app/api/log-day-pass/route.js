@@ -33,7 +33,7 @@ export async function POST(request) {
     const payFields = {
       "Member": [airtableId],
       "Amount": Number(amount) || 0,
-      "Payment Date": new Date().toISOString().split('T')[0],
+      "Payment Date": new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),
       "Payment Method": payMethod,
       "Status": "Completed",
       "Notes": qty + ' day pass' + (qty === 1 ? '' : 'es') + (per ? ' at $' + per.toFixed(2) + ' each' : '') + ' | Logged by staff via Wellness Hub'
