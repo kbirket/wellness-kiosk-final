@@ -239,7 +239,7 @@ useEffect(() => { localStorage.setItem('wellnessUsagePrefs', JSON.stringify(usag
   useEffect(() => {
     if (members.length > 0) {
       const backupData = members.map(m => ({
-        id: m.id, name: `${m.firstName} ${m.lastName}`, pin: m.password,
+        id: m.id, airtableId: m.airtableId, name: `${m.firstName} ${m.lastName}`, pin: m.password,
         inactive: m.inactive, authAnthony: m.orientationAnthony, authHarper: m.orientationHarper
       }));
       localStorage.setItem('wellness_backup_roster', JSON.stringify(backupData));
@@ -636,7 +636,7 @@ const handleSelfieUpload = async (imageData, memberId) => {
         });
         setMembers(mappedMembers.filter(m => !m.merged)); setApiError('');
         logFetch('/api/get-visits').then(res => res.json()).then(visitData => {
-          if (visitData.records) { const mappedVisits = visitData.records.map(v => { const linkedArray = v.fields['Member'] || v.fields['Members'] || []; const linkId = linkedArray[0]; const foundMember = mappedMembers.find(m => m.airtableId === linkId); const fallbackName = Array.isArray(v.fields['Name']) ? v.fields['Name'][0] : v.fields['Name'] || 'Unknown Member'; return { airtableId: v.id, name: foundMember ? `${foundMember.firstName} ${foundMember.lastName}` : fallbackName, center: v.fields['Center'] || v.fields['Location'] || 'Both', time: v.fields['Check-in Time'] || v.fields['Time'] || v.fields['Date'] || v.createdTime, type: foundMember ? foundMember.type : (String(fallbackName).indexOf('(Visitor)') !== -1 ? 'VISITOR' : 'Unknown'), method: v.fields['Check-in Method'] || v.fields['Method'] || 'General' }; }); mappedVisits.sort((a,b) => new Date(b.time) - new Date(a.time)); setVisits(mappedVisits); }
+          if (visitData.records) { const mappedVisits = visitData.records.map(v => { const linkedArray = v.fields['Member'] || v.fields['Members'] || []; const linkId = linkedArray[0]; const foundMember = mappedMembers.find(m => m.airtableId === linkId); const fallbackName = Array.isArray(v.fields['Name']) ? v.fields['Name'][0] : v.fields['Name'] || 'Unknown Member'; return { airtableId: v.id, memberRecId: linkId || (foundMember && foundMember.airtableId) || '', name: foundMember ? `${foundMember.firstName} ${foundMember.lastName}` : fallbackName, center: v.fields['Center'] || v.fields['Location'] || 'Both', time: v.fields['Check-in Time'] || v.fields['Time'] || v.fields['Date'] || v.createdTime, type: foundMember ? foundMember.type : (String(fallbackName).indexOf('(Visitor)') !== -1 ? 'VISITOR' : 'Unknown'), method: v.fields['Check-in Method'] || v.fields['Method'] || 'General' }; }); mappedVisits.sort((a,b) => new Date(b.time) - new Date(a.time)); setVisits(mappedVisits); }
           setLoading(false);
         }).catch(err => { console.error("Could not fetch historical visits:", err); setLoading(false); });
       } else { setLoading(false); }
@@ -925,7 +925,7 @@ const handleAddMemberSubmit = async (e) => {
             var linkId = linkedArray[0];
             var foundMember = members.find(function(m) { return m.airtableId === linkId; });
             var fallbackName = Array.isArray(v.fields['Name']) ? v.fields['Name'][0] : v.fields['Name'] || 'Unknown Member';
-            return { airtableId: v.id, name: foundMember ? (foundMember.firstName + ' ' + foundMember.lastName) : fallbackName, center: v.fields['Center'] || v.fields['Location'] || 'Both', time: v.fields['Check-in Time'] || v.fields['Time'] || v.fields['Date'] || v.createdTime, type: foundMember ? foundMember.type : (String(fallbackName).indexOf('(Visitor)') !== -1 ? 'VISITOR' : 'Unknown'), method: v.fields['Check-in Method'] || v.fields['Method'] || 'General' };
+            return { airtableId: v.id, memberRecId: linkId || (foundMember && foundMember.airtableId) || '', name: foundMember ? (foundMember.firstName + ' ' + foundMember.lastName) : fallbackName, center: v.fields['Center'] || v.fields['Location'] || 'Both', time: v.fields['Check-in Time'] || v.fields['Time'] || v.fields['Date'] || v.createdTime, type: foundMember ? foundMember.type : (String(fallbackName).indexOf('(Visitor)') !== -1 ? 'VISITOR' : 'Unknown'), method: v.fields['Check-in Method'] || v.fields['Method'] || 'General' };
           });
           mapped.sort(function(a, b) { return new Date(b.time) - new Date(a.time); });
           setVisits(mapped);
@@ -1076,7 +1076,14 @@ return exp >= today && !v.convertedToMember && v.orientationComplete && v.passAc
       // even before the first one finishes writing to state.
       var scanKey = m.airtableId || m.id;
       var lastScan = lastScanRef.current[scanKey] || 0;
-      if (!overrideCooldown && (Date.now() - lastScan) < 8000) { return false; }
+      if (!overrideCooldown && (Date.now() - lastScan) < 8000) {
+        // Don't write a second visit - but don't go dead quiet either. Someone who typed
+        // their name and then tapped their fob out of habit used to get a blank screen,
+        // which looks exactly like a broken reader.
+        setKioskMessage({ text: 'You are already checked in!', type: 'success', subtext: m.firstName + ', you are all set. Have a good workout.', photoUrl: m.photoUrl });
+        setTimeout(function() { setKioskMessage({ text: '', type: '', subtext: '' }); }, 4000);
+        return false;
+      }
       lastScanRef.current[scanKey] = Date.now();
       if (m.inactive) {
         logFetch('/api/log-blocked-checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberAirtableId: m.airtableId, memberId: m.id, memberName: m.firstName + ' ' + m.lastName, reason: 'Inactive Membership', center: ((m.center && m.center.toLowerCase().includes('harper')) ? 'Harper' : 'Anthony') }) }).catch(function(){});
@@ -1160,12 +1167,19 @@ var onboardingIncomplete = m.needsOrientation && (!m.basicOrientation || !m.pape
         var leftAfter = m.passesRemaining - 1;
         logFetch('/api/update-member', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ airtableId: m.airtableId, passesRemaining: leftAfter }) });
         setMembers(function(prev) { return prev.map(function(x) { return x.airtableId === m.airtableId ? Object.assign({}, x, { passesRemaining: leftAfter }) : x; }); });
-        setVisits(function(prev) { return [{ name: m.firstName + ' ' + m.lastName, center: scanCenter, time: currentTime, type: 'DAY PASS', method: method }, ...prev]; });
+        setVisits(function(prev) { return [{ name: m.firstName + ' ' + m.lastName, memberRecId: m.airtableId, center: scanCenter, time: currentTime, type: 'DAY PASS', method: method }, ...prev]; });
         setKioskMessage({ text: 'Welcome, ' + m.firstName + '!', type: 'success', subtext: leftAfter === 0 ? 'That was your last day pass. See the front desk to buy more.' : leftAfter + ' day pass' + (leftAfter === 1 ? '' : 'es') + ' left.', photoUrl: m.photoUrl });
         setTimeout(function() { setKioskMessage({ text: '', type: '', subtext: '' }); }, 5000);
         return true;
       }
-      var recentDupe = visits.some(function(v) { return v.name === (m.firstName + ' ' + m.lastName) && (new Date(currentTime) - new Date(v.time)) < 2 * 60 * 60 * 1000; });
+      // Match the member's own record where we have it. Matching on the printed name
+      // meant two members who share a name locked each other out for two hours.
+      var myFullName = m.firstName + ' ' + m.lastName;
+      var recentDupe = visits.some(function(v) {
+        var samePerson = v.memberRecId ? (v.memberRecId === m.airtableId) : (v.name === myFullName);
+        if (!samePerson) return false;
+        return (new Date(currentTime) - new Date(v.time)) < 2 * 60 * 60 * 1000;
+      });
       if (recentDupe && !overrideCooldown) {
         var dupeCenter = (m.center && m.center.toLowerCase().includes('harper')) ? 'Harper' : (m.center && m.center.toLowerCase().includes('anthony')) ? 'Anthony' : 'Harper';
         logFetch('/api/log-blocked-checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberAirtableId: m.airtableId, memberId: m.id, memberName: m.firstName + ' ' + m.lastName, reason: 'Cooldown (2-hr)', center: dupeCenter }) }).catch(function() {});
@@ -1174,7 +1188,7 @@ var onboardingIncomplete = m.needsOrientation && (!m.basicOrientation || !m.pape
         return false;
       }
 
-      setVisits(prev => [{name: m.firstName + ' ' + m.lastName, center: scanCenter, time: currentTime, type: m.type, method: method}, ...prev]);
+      setVisits(prev => [{name: m.firstName + ' ' + m.lastName, memberRecId: m.airtableId, center: scanCenter, time: currentTime, type: m.type, method: method}, ...prev]);
       setMembers(prev => prev.map(member => member.id === id ? { ...member, visits: member.visits + 1 } : member));
       if (activeMember && activeMember.id === id) setActiveMember(prev => ({...prev, visits: prev.visits + 1}));
       if (light === 'red') {
@@ -1205,11 +1219,17 @@ var onboardingIncomplete = m.needsOrientation && (!m.basicOrientation || !m.pape
         }
         return true;
       } catch (err) {
-        setVisits(prev => prev.filter((v, i) => i > 0 || v.name !== (m.firstName + ' ' + m.lastName) || v.time !== currentTime));
-        setMembers(prev => prev.map(member => member.id === id ? { ...member, visits: member.visits - 1 } : member));
-        setKioskMessage({ text: 'Network Error', type: 'error', subtext: 'Please try again.' });
-        setTimeout(() => setKioskMessage({ text: '', type: '', subtext: '' }), 4000);
-        return false;
+        // The connection dropped or timed out. The member really is here, so hold the
+        // visit on this machine and let the uploader send it when the line comes back,
+        // rather than telling them to try again and losing the check-in.
+        try {
+          var queued = JSON.parse(localStorage.getItem('pending_visits') || '[]');
+          queued.push({ id: m.id, airtableId: m.airtableId, time: currentTime, center: scanCenter, method: method });
+          localStorage.setItem('pending_visits', JSON.stringify(queued));
+        } catch (e2) {}
+        setKioskMessage({ text: 'Welcome, ' + m.firstName + '!', type: 'warning', subtext: 'Slow connection - your check-in is saved and will sync shortly.', photoUrl: m.photoUrl });
+        setTimeout(() => setKioskMessage({ text: '', type: '', subtext: '' }), 5000);
+        return true;
       }
     } else {
       // START OF RECOVERY LOGIC (If member not found in live data)
@@ -1223,7 +1243,7 @@ var onboardingIncomplete = m.needsOrientation && (!m.basicOrientation || !m.pape
           subtext: 'Offline mode: Check-in saved locally.' 
         });
         const pending = JSON.parse(localStorage.getItem('pending_visits') || '[]');
-        pending.push({ id, time: new Date().toISOString(), center: centerRef.current });
+        pending.push({ id, airtableId: offlineMember.airtableId || '', time: new Date().toISOString(), center: centerRef.current, method: method });
         localStorage.setItem('pending_visits', JSON.stringify(pending));
         setTimeout(() => setKioskMessage({ text: '', type: '', subtext: '' }), 5000);
         return true;
@@ -1234,6 +1254,49 @@ var onboardingIncomplete = m.needsOrientation && (!m.basicOrientation || !m.pape
       return false;
     }
   };
+
+  // Anything parked by a dropped or slow connection gets sent as soon as the line is
+  // back. Runs on load, every half minute, and the moment the browser says it is online.
+  const syncPendingVisits = async () => {
+    var queued = [];
+    try { queued = JSON.parse(localStorage.getItem('pending_visits') || '[]'); } catch (e) { return; }
+    if (!queued.length) return;
+    var stillQueued = [];
+    for (var i = 0; i < queued.length; i++) {
+      var q = queued[i];
+      var recId = q.airtableId;
+      if (!recId) {
+        var mm = membersRef.current.find(function(x) { return x.id === q.id; });
+        if (mm) recId = mm.airtableId;
+      }
+      if (!recId) { stillQueued.push(q); continue; }
+      try {
+        var res = await window.fetch('/api/visits', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ airtableId: recId, center: q.center || 'Anthony', time: q.time, method: q.method || 'Offline Check-In' })
+        });
+        var j = await res.json();
+        if (!j.success) stillQueued.push(q);
+      } catch (e) {
+        // still no connection - leave this one and everything after it for next time
+        stillQueued = stillQueued.concat(queued.slice(i));
+        break;
+      }
+    }
+    try { localStorage.setItem('pending_visits', JSON.stringify(stillQueued)); } catch (e) {}
+    if (stillQueued.length < queued.length) {
+      var sent = queued.length - stillQueued.length;
+      try { showToast(sent + ' offline check-in' + (sent === 1 ? '' : 's') + ' synced.', 'success', 4000); } catch (e) {}
+    }
+  };
+
+  useEffect(function() {
+    syncPendingVisits();
+    var t = setInterval(syncPendingVisits, 30000);
+    var onBack = function() { syncPendingVisits(); };
+    window.addEventListener('online', onBack);
+    return function() { clearInterval(t); window.removeEventListener('online', onBack); };
+  }, []);
 
   const processVisitorCheckIn = async (visitor) => {
     var vScanKey = 'vis_' + (visitor.airtableId || visitor.id);
