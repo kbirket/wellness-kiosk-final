@@ -5092,7 +5092,7 @@ if (memberBatch.length < 3 && !window.confirm('You selected ' + memberBatch.leng
         }).slice(0, 20);
         const already = members.filter(function(m) { return m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId; });
         return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#001f3f]/70 backdrop-blur-sm" onClick={() => setAddExistingModal(null)}>
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-[#001f3f]/70 backdrop-blur-sm" onClick={() => setAddExistingModal(null)}>
           <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
             <h2 className="text-2xl font-black text-[#001f3f] mb-1">Add an existing member</h2>
             <p className="text-sm font-medium text-slate-600 mb-1">Into the <strong>{addExistingModal.familyName}</strong>.</p>
