@@ -15,11 +15,8 @@ const NAVY = '#001f3f';
 const GOLD = '#dba51f';
 const BLUE = '#1080ad';
 
-// ---- Access codes (change these to whatever you want) ----
-const CENTER_CODES = {
-  anthony: '1234',   // <-- Anthony's code
-  harper: '5678',    // <-- Harper's code
-};
+// Codes live in Vercel environment variables and are checked by /api/mobile-auth,
+// so they are not in this file or in anything the browser downloads.
 
 // Mirrors the app's getStoplight exactly so a member reads the same on phone and iPad.
 function getStoplight(m) {
@@ -274,12 +271,21 @@ export default function DirectorMobile() {
   };
 
   // ---- passcode gate ----
-  const tryCode = () => {
+    const [checking, setChecking] = useState(false);
+  const tryCode = async () => {
     const entered = codeInput.trim();
-    const match = Object.keys(CENTER_CODES).find(k => CENTER_CODES[k] === entered);
-    if (!match) { setCodeError('That code did not match. Try again.'); return; }
-    try { sessionStorage.setItem('phcMobileCenter', match); } catch (e) {}
-    setAuthedCenter(match); setCenter(match); setCodeError(''); setCodeInput('');
+    if (!entered) return;
+    setChecking(true);
+    try {
+      const res = await fetch('/api/mobile-auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: entered }) });
+      const data = await res.json().catch(() => ({}));
+      if (!data.success || !data.center) { setCodeError('That code did not match. Try again.'); setChecking(false); return; }
+      try { sessionStorage.setItem('phcMobileCenter', data.center); } catch (e) {}
+      setAuthedCenter(data.center); setCenter(data.center); setCodeError(''); setCodeInput('');
+    } catch (e) {
+      setCodeError('Could not reach the server. Check your signal and try again.');
+    }
+    setChecking(false);
   };
 
   if (!authedCenter) {
@@ -289,7 +295,7 @@ export default function DirectorMobile() {
         <div style={{ fontSize: 14, color: '#8bb8d9', marginBottom: 28, fontWeight: 600 }}>Enter your center's code</div>
         <input value={codeInput} onChange={e => { setCodeInput(e.target.value); setCodeError(''); }} onKeyDown={e => { if (e.key === 'Enter') tryCode(); }} type="tel" inputMode="numeric" placeholder="Code" style={{ width: '100%', maxWidth: 260, textAlign: 'center', fontSize: 28, letterSpacing: 8, padding: '16px', border: 'none', borderRadius: 16, outline: 'none', fontWeight: 800, color: NAVY, boxSizing: 'border-box' }} autoFocus />
         {codeError && <div style={{ color: '#fca5a5', fontWeight: 700, fontSize: 13, marginTop: 14 }}>{codeError}</div>}
-        <button onClick={tryCode} style={{ marginTop: 20, width: '100%', maxWidth: 260, padding: '15px', borderRadius: 14, border: 'none', background: GOLD, color: NAVY, fontWeight: 900, fontSize: 16 }}>Enter</button>
+        <button onClick={tryCode} disabled={checking} style={{ marginTop: 20, width: '100%', maxWidth: 260, padding: '15px', borderRadius: 14, border: 'none', background: GOLD, color: NAVY, fontWeight: 900, fontSize: 16, opacity: checking ? 0.6 : 1 }}>{checking ? 'Checking…' : 'Enter'}</button>
       </div>
     );
   }
