@@ -138,6 +138,8 @@ const [searchQuery, setSearchQuery] = useState('');       const [memberFilter, s
   const [editingVisitor, setEditingVisitor] = useState(null);
  const [corpSearch, setCorpSearch] = useState('');
   const [compedSearch, setCompedSearch] = useState('');
+  const [addExistingModal, setAddExistingModal] = useState(null);
+  const [addExistingSearch, setAddExistingSearch] = useState('');
   const [renewMenuOpen, setRenewMenuOpen] = useState(null);   
  const [editVisitModal, setEditVisitModal] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -284,6 +286,46 @@ const getBaseRate = (p, b) => {
   const inFamily = (m) => !!(m && (m.familyGroupId || m.familyName));
   const isFamilyPrimary = (m) => !inFamily(m) || !!m.familyPrimary;
   const familyOf = (m) => !m ? [] : members.filter(x => (m.familyGroupId && x.familyGroupId === m.familyGroupId) || (m.familyName && x.familyName && x.familyName === m.familyName));
+  // Pull a member who ALREADY has a file into this family. Without this the only
+  // family button opened the Add Member form, so the one way to attach an existing
+  // spouse or adult child was to create a second, duplicate record for them.
+  const openAddExisting = async (member) => {
+    let famRecordId = member.familyGroupId;
+    let famName = member.familyName;
+    if (!famRecordId) {
+      if (!window.confirm('This member has no family group yet. Create one now and make ' + member.firstName + ' the primary?')) return;
+      try {
+        const rate = parseFloat(String(member.monthlyRate).replace(/[^0-9.]/g, '')) || 0;
+        const cfg = await logFetch('/api/create-family-group', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ airtableId: member.airtableId, familyName: member.familyName || (member.lastName + ' Family'), plan: member.type, monthlyRate: rate }) });
+        const cfgData = await cfg.json();
+        if (!cfgData.success) { alert('Could not create family group: ' + (cfgData.error || 'unknown error')); return; }
+        famRecordId = cfgData.familyRecordId;
+        famName = cfgData.familyName;
+        setMembers(prev => prev.map(m => m.airtableId === member.airtableId ? Object.assign({}, m, { familyGroupId: famRecordId, familyName: famName }) : m));
+        setSelectedMember(prev => prev ? Object.assign({}, prev, { familyGroupId: famRecordId, familyName: famName }) : prev);
+      } catch (e) { alert('Error creating family group: ' + e.message); return; }
+    }
+    setAddExistingSearch('');
+    setAddExistingModal({ familyRecordId: famRecordId, familyName: famName || (member.lastName + ' Family'), hostId: member.airtableId });
+  };
+
+  const addExistingToFamily = async (target) => {
+    if (!addExistingModal) return;
+    const warn = target.familyName && target.familyGroupId !== addExistingModal.familyRecordId
+      ? '\n\nHeads up: they are currently in the ' + target.familyName + '. This moves them out of it.'
+      : '';
+    if (!window.confirm('Add ' + target.firstName + ' ' + target.lastName + ' to the ' + addExistingModal.familyName + '?' + warn)) return;
+    try {
+      const res = await logFetch('/api/add-to-family', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberAirtableId: target.airtableId, familyRecordId: addExistingModal.familyRecordId }) });
+      const data = await res.json();
+      if (!data.success) { alert('Could not add to family: ' + (data.error || 'unknown error')); return; }
+      setMembers(prev => prev.map(m => m.airtableId === target.airtableId ? Object.assign({}, m, { familyGroupId: addExistingModal.familyRecordId, familyName: addExistingModal.familyName }) : m));
+      showToast(target.firstName + ' ' + target.lastName + ' added to the ' + addExistingModal.familyName + '.', 'success', 4000);
+      setAddExistingModal(null);
+      setAddExistingSearch('');
+    } catch (e) { alert('Network error: ' + e.message); }
+  };
+
   const setFamilyPrimary = async (member) => {
     const fam = familyOf(member);
     const rate = getBaseRate(member.type, member.billingMethod || 'Month-to-Month');
@@ -5040,6 +5082,46 @@ if (memberBatch.length < 3 && !window.confirm('You selected ' + memberBatch.leng
           </div>
         </div>
       )}
+      {addExistingModal && (() => {
+        const q = addExistingSearch.trim().toLowerCase();
+        const candidates = q.length < 2 ? [] : members.filter(function(m) {
+          if (m.airtableId === addExistingModal.hostId) return false;
+          if (m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId) return false;
+          const hay = (m.firstName + ' ' + m.lastName + ' ' + (m.id || '')).toLowerCase();
+          return hay.indexOf(q) !== -1;
+        }).slice(0, 20);
+        const already = members.filter(function(m) { return m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId; });
+        return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#001f3f]/70 backdrop-blur-sm" onClick={() => setAddExistingModal(null)}>
+          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h2 className="text-2xl font-black text-[#001f3f] mb-1">Add an existing member</h2>
+            <p className="text-sm font-medium text-slate-600 mb-1">Into the <strong>{addExistingModal.familyName}</strong>.</p>
+            <p className="text-xs font-medium text-slate-600 mb-5">Use this when the person already has a file. It moves their record into this family instead of creating a second one.</p>
+
+            <input autoFocus className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-[#1080ad] font-medium text-[#001f3f] placeholder-slate-400" placeholder="Search by name or member ID..." value={addExistingSearch} onChange={e => setAddExistingSearch(e.target.value)} />
+
+            <div className="mt-4 max-h-72 overflow-y-auto space-y-2">
+              {q.length < 2 && <p className="text-sm font-medium text-slate-600 italic py-6 text-center">Type at least two letters to search.</p>}
+              {q.length >= 2 && candidates.length === 0 && <p className="text-sm font-medium text-slate-600 italic py-6 text-center">No match. Anyone already in this family is left out of the list.</p>}
+              {candidates.map(function(m) { return (
+                <button key={m.airtableId} onClick={() => addExistingToFamily(m)} className="w-full flex justify-between items-center bg-white border border-slate-200 rounded-xl px-4 py-3 text-left hover:border-[#1080ad] transition-colors">
+                  <div>
+                    <p className="font-black text-[#001f3f]">{m.firstName} {m.lastName}</p>
+                    <p className="text-[11px] font-bold text-slate-600">{m.id || 'no ID'} &middot; {m.type || 'no plan'} &middot; {m.center || 'no center'}{m.familyName ? ' · currently in the ' + m.familyName : ''}</p>
+                  </div>
+                  <span className="text-[10px] font-black text-[#1080ad] uppercase tracking-widest shrink-0 ml-3">Add</span>
+                </button>
+              ); })}
+            </div>
+
+            {already.length > 0 && (
+              <p className="text-[11px] font-bold text-slate-600 mt-4">Already in this family: {already.map(function(m) { return m.firstName + ' ' + m.lastName; }).join(', ')}</p>
+            )}
+
+            <button onClick={() => setAddExistingModal(null)} className="mt-6 w-full bg-slate-100 text-slate-700 py-3 rounded-xl font-bold text-sm hover:bg-slate-200 transition-colors">Close</button>
+          </div>
+        </div>);
+      })()}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#001f3f]/90 backdrop-blur-md">
            <div className="bg-white rounded-3xl w-full max-w-xl p-10 relative shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -5341,7 +5423,7 @@ if (memberBatch.length < 3 && !window.confirm('You selected ' + memberBatch.leng
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Member Tools</p>
                       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                     <button onClick={() => { const goingToEdit = !editMode; setEditMode(goingToEdit); if (goingToEdit) { setTimeout(() => { const el = document.getElementById('ed_fname'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80); } }} className="bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><FileText size={20} /> Edit Member</button>
-                    {selectedMember.type.includes('FAMILY') && (<button onClick={async () => { let famRecordId = selectedMember.familyGroupId; if (!famRecordId) { if (!window.confirm('This member has no family group yet. Create one now and make ' + selectedMember.firstName + ' the primary?')) return; try { const rate = parseFloat(String(selectedMember.monthlyRate).replace(/[^0-9.]/g, '')) || 0; const cfg = await logFetch('/api/create-family-group', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ airtableId: selectedMember.airtableId, familyName: selectedMember.familyName || (selectedMember.lastName + ' Family'), plan: selectedMember.type, monthlyRate: rate }) }); const cfgData = await cfg.json(); if (!cfgData.success) { alert('Could not create family group: ' + (cfgData.error || 'unknown error')); return; } famRecordId = cfgData.familyRecordId; const newFamName = cfgData.familyName; setMembers(prev => prev.map(m => m.airtableId === selectedMember.airtableId ? Object.assign({}, m, { familyGroupId: famRecordId, familyName: newFamName }) : m)); } catch (e) { alert('Error creating family group: ' + e.message); return; } } setFamilyFlow({ familyRecordId: famRecordId, familyName: selectedMember.familyName || `${selectedMember.lastName} Family`, lastName: selectedMember.lastName, plan: selectedMember.type, center: selectedMember.center, email: selectedMember.email, phone: selectedMember.phone, corporateSponsor: selectedMember.sponsorName, addedMembers: [] }); setShowAddModal(true); setSelectedMember(null); }} className="bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><Users size={20} /> Add to Family</button>)}{(selectedMember.familyName || selectedMember.familyGroupId) && !isFamilyPrimary(selectedMember) && (<button onClick={async () => { const fam0 = members.filter(m => (selectedMember.familyGroupId && m.familyGroupId === selectedMember.familyGroupId) || (selectedMember.familyName && m.familyName && m.familyName === selectedMember.familyName)); const oldPrimary = fam0.find(m => m.airtableId !== selectedMember.airtableId && (parseFloat(String(m.monthlyRate).replace(/[^0-9.]/g, '')) || 0) > 0); const rate = oldPrimary ? (parseFloat(String(oldPrimary.monthlyRate).replace(/[^0-9.]/g, '')) || 0) : getBaseRate(selectedMember.type, 'Month-to-Month'); const billing = (oldPrimary && oldPrimary.billingMethod) ? oldPrimary.billingMethod : 'Month-to-Month'; if (!window.confirm('Make ' + selectedMember.firstName + ' ' + selectedMember.lastName + ' the person who pays for this family?\n\nThey will be charged the monthly rate. Everyone else in the family becomes $0 — covered under them.')) return; try { const newRate = await setFamilyPrimary(selectedMember); setSelectedMember(Object.assign({}, selectedMember, { familyPrimary: true, monthlyRate: newRate })); showToast(selectedMember.firstName + ' now pays for the family. Everyone else is $0.', 'success', 5000); } catch (e) { alert('Could not update: ' + e.message); }}} className="bg-amber-50 text-amber-700 hover:bg-amber-500 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><ShieldCheck size={20} /> Make This Person the Payer</button>)}
+                    {selectedMember.type.includes('FAMILY') && (<button onClick={async () => { let famRecordId = selectedMember.familyGroupId; if (!famRecordId) { if (!window.confirm('This member has no family group yet. Create one now and make ' + selectedMember.firstName + ' the primary?')) return; try { const rate = parseFloat(String(selectedMember.monthlyRate).replace(/[^0-9.]/g, '')) || 0; const cfg = await logFetch('/api/create-family-group', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ airtableId: selectedMember.airtableId, familyName: selectedMember.familyName || (selectedMember.lastName + ' Family'), plan: selectedMember.type, monthlyRate: rate }) }); const cfgData = await cfg.json(); if (!cfgData.success) { alert('Could not create family group: ' + (cfgData.error || 'unknown error')); return; } famRecordId = cfgData.familyRecordId; const newFamName = cfgData.familyName; setMembers(prev => prev.map(m => m.airtableId === selectedMember.airtableId ? Object.assign({}, m, { familyGroupId: famRecordId, familyName: newFamName }) : m)); } catch (e) { alert('Error creating family group: ' + e.message); return; } } setFamilyFlow({ familyRecordId: famRecordId, familyName: selectedMember.familyName || `${selectedMember.lastName} Family`, lastName: selectedMember.lastName, plan: selectedMember.type, center: selectedMember.center, email: selectedMember.email, phone: selectedMember.phone, corporateSponsor: selectedMember.sponsorName, addedMembers: [] }); setShowAddModal(true); setSelectedMember(null); }} className="bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><Users size={20} /> Add to Family</button>)}{selectedMember.type.includes('FAMILY') && (<button onClick={() => openAddExisting(selectedMember)} className="bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><Users size={20} /> Add Existing Member</button>)}{(selectedMember.familyName || selectedMember.familyGroupId) && !isFamilyPrimary(selectedMember) && (<button onClick={async () => { const fam0 = members.filter(m => (selectedMember.familyGroupId && m.familyGroupId === selectedMember.familyGroupId) || (selectedMember.familyName && m.familyName && m.familyName === selectedMember.familyName)); const oldPrimary = fam0.find(m => m.airtableId !== selectedMember.airtableId && (parseFloat(String(m.monthlyRate).replace(/[^0-9.]/g, '')) || 0) > 0); const rate = oldPrimary ? (parseFloat(String(oldPrimary.monthlyRate).replace(/[^0-9.]/g, '')) || 0) : getBaseRate(selectedMember.type, 'Month-to-Month'); const billing = (oldPrimary && oldPrimary.billingMethod) ? oldPrimary.billingMethod : 'Month-to-Month'; if (!window.confirm('Make ' + selectedMember.firstName + ' ' + selectedMember.lastName + ' the person who pays for this family?\n\nThey will be charged the monthly rate. Everyone else in the family becomes $0 — covered under them.')) return; try { const newRate = await setFamilyPrimary(selectedMember); setSelectedMember(Object.assign({}, selectedMember, { familyPrimary: true, monthlyRate: newRate })); showToast(selectedMember.firstName + ' now pays for the family. Everyone else is $0.', 'success', 5000); } catch (e) { alert('Could not update: ' + e.message); }}} className="bg-amber-50 text-amber-700 hover:bg-amber-500 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><ShieldCheck size={20} /> Make This Person the Payer</button>)}
                     {(selectedMember.familyName || selectedMember.familyGroupId) && (<button onClick={async () => { var planMap = { 'FAMILY': 'SINGLE', 'SENIOR FAMILY': 'SENIOR', 'CORPORATE FAMILY': 'CORPORATE', 'MILITARY FAMILY': 'MILITARY', 'HD6 FAMILY': 'HD6', 'LIFETIME FAMILY': 'LIFETIME' }; var newPlan = planMap[selectedMember.type] || selectedMember.type; var newRate = getBaseRate(newPlan, selectedMember.billingMethod || 'Month-to-Month'); if (!window.confirm('Remove ' + selectedMember.firstName + ' ' + selectedMember.lastName + ' from their family group?\n\nPlan will change: ' + selectedMember.type + ' \u2192 ' + newPlan + '\nMonthly rate will become: $' + newRate)) return; try { var res = await logFetch('/api/update-member', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ airtableId: selectedMember.airtableId, familyGroup: null, plan: newPlan, monthlyRate: newRate }) }); if (res.ok) { var updated = Object.assign({}, selectedMember, { familyName: '', familyGroupId: '', type: newPlan, monthlyRate: newRate }); setSelectedMember(updated); setMembers(function(prev) { return prev.map(function(m) { return m.airtableId === selectedMember.airtableId ? updated : m; }); }); showToast(selectedMember.firstName + ' removed from family group. Plan set to ' + newPlan + '.', 'success', 5000); } else { alert('Could not remove from family group.'); } } catch (err) { alert('Network error: ' + err.message); } }} className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><X size={20} /> Remove from Family</button>)}
                     <button onClick={() => { setProratePayment(false); setCheckNumber(''); setCustomPayAmount(''); setPaymentModal(selectedMember); }} className="bg-green-50 text-green-600 hover:bg-green-600 hover:text-white py-4 rounded-xl font-bold shadow-sm transition-all flex flex-col items-center justify-center gap-2 text-xs"><CreditCard size={20} /> Log Payment</button><button onClick={async () => {
                       const howMany = window.prompt('How many day passes is ' + selectedMember.firstName + ' buying?', '1');
