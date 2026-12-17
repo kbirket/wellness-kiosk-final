@@ -137,6 +137,7 @@ const [searchQuery, setSearchQuery] = useState('');       const [memberFilter, s
   const [kioskStaffMenu, setKioskStaffMenu] = useState(false);
   const [editingVisitor, setEditingVisitor] = useState(null);
  const [corpSearch, setCorpSearch] = useState('');
+  const [compedSearch, setCompedSearch] = useState('');
   const [renewMenuOpen, setRenewMenuOpen] = useState(null);   
  const [editVisitModal, setEditVisitModal] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -2345,6 +2346,17 @@ var showToast = function(message, type, duration) { setToast({ message: message,
     return compedMatches.indexOf(mem.sponsorName) === -1;
   }).sort((a, b) => String(a.lastName || '').localeCompare(String(b.lastName || '')));
   const allComped = compedPartners.reduce((acc, cp) => acc.concat(rosterFor(cp)), []).concat(orphanComped);
+  // Search matches name, WC ID or plan. The tiles above stay as whole-tab totals; only the
+  // rosters narrow, and the bar reports how many people matched.
+  const compedQuery = compedSearch.trim().toLowerCase();
+  const matchesComped = (mem) => {
+    if (!compedQuery) return true;
+    const hay = ((mem.firstName || '') + ' ' + (mem.lastName || '') + ' ' + (mem.id || '') + ' ' + (mem.type || '')).toLowerCase();
+    return hay.indexOf(compedQuery) !== -1;
+  };
+  const shownFor = (cp) => rosterFor(cp).filter(matchesComped);
+  const shownOrphans = orphanComped.filter(matchesComped);
+  const shownCount = compedPartners.reduce((n, cp) => n + shownFor(cp).length, 0) + shownOrphans.length;
   const activeCount = allComped.filter(m => !m.inactive && m.status !== 'INACTIVE').length;
   const sinceCutoff = new Date(); sinceCutoff.setDate(sinceCutoff.getDate() - 30);
   const visitedRecently = allComped.filter(m => { const lv = lastVisitFor(m); return lv && lv >= sinceCutoff; }).length;
@@ -2375,6 +2387,13 @@ var showToast = function(message, type, duration) { setToast({ message: message,
       </div>
     </div>
 
+    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4">
+      <Search className="text-slate-400 shrink-0" size={18} />
+      <input className="flex-1 outline-none text-sm font-medium text-[#001f3f] placeholder-slate-400" placeholder="Search by name, ID or plan..." value={compedSearch} onChange={e => setCompedSearch(e.target.value)} />
+      {compedSearch && <button onClick={() => setCompedSearch('')} className="text-slate-400 hover:text-red-500 transition-colors"><X size={16}/></button>}
+      <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest shrink-0">{compedQuery ? shownCount + ' of ' + allComped.length : allComped.length + ' total'}</span>
+    </div>
+
     {compedPartners.length === 0 && (
       <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 text-center">
         <p className="font-bold text-[#001f3f] mb-1">No comped sponsors found.</p>
@@ -2383,7 +2402,8 @@ var showToast = function(message, type, duration) { setToast({ message: message,
     )}
 
     {compedPartners.map(cp => {
-      const roster = rosterFor(cp);
+      const roster = shownFor(cp);
+      if (compedQuery && roster.length === 0) return null;
       return (
         <ProListCard key={cp.id} title={cp.name} actions={<span className="text-[10px] font-black text-[#dba51f] uppercase tracking-widest bg-yellow-50 border border-yellow-200 px-3 py-1 rounded-full">Comped · {roster.length} {roster.length === 1 ? 'person' : 'people'}</span>}>
           {roster.length === 0 ? (
@@ -2426,11 +2446,18 @@ var showToast = function(message, type, duration) { setToast({ message: message,
       );
     })}
 
-    {orphanComped.length > 0 && (
-      <ProListCard title="Needs a sponsor set" actions={<span className="text-[10px] font-black text-[#dd6d22] uppercase tracking-widest bg-orange-50 border border-orange-200 px-3 py-1 rounded-full">{orphanComped.length} to fix</span>}>
+    {compedQuery && shownCount === 0 && (
+      <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 text-center">
+        <p className="font-bold text-[#001f3f] mb-1">No match for &ldquo;{compedSearch}&rdquo;.</p>
+        <p className="text-sm font-medium text-slate-600">Searches names, WC IDs and plan names on this tab only.</p>
+      </div>
+    )}
+
+    {shownOrphans.length > 0 && (
+      <ProListCard title="Needs a sponsor set" actions={<span className="text-[10px] font-black text-[#dd6d22] uppercase tracking-widest bg-orange-50 border border-orange-200 px-3 py-1 rounded-full">{shownOrphans.length} to fix</span>}>
         <p className="text-sm font-medium text-slate-600 mb-3">These members are on a PHC or HCHF plan but their Corporate Sponsor field is blank, so they do not show under either sponsor above. Open each one and set the sponsor.</p>
         <div className="space-y-1">
-          {orphanComped.map(mem => (
+          {shownOrphans.map(mem => (
             <button key={mem.airtableId} onClick={() => { setSelectedMember(mem); setActiveTab('members'); }} className="w-full flex justify-between items-center bg-white rounded-lg px-3 py-2 border border-orange-100 hover:border-[#dd6d22] transition-colors text-left">
               <div>
                 <p className="text-sm font-black text-[#001f3f]">{mem.firstName} {mem.lastName}</p>
