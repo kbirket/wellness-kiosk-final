@@ -5082,46 +5082,6 @@ if (memberBatch.length < 3 && !window.confirm('You selected ' + memberBatch.leng
           </div>
         </div>
       )}
-      {addExistingModal && (() => {
-        const q = addExistingSearch.trim().toLowerCase();
-        const candidates = q.length < 2 ? [] : members.filter(function(m) {
-          if (m.airtableId === addExistingModal.hostId) return false;
-          if (m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId) return false;
-          const hay = (m.firstName + ' ' + m.lastName + ' ' + (m.id || '')).toLowerCase();
-          return hay.indexOf(q) !== -1;
-        }).slice(0, 20);
-        const already = members.filter(function(m) { return m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId; });
-        return (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-[#001f3f]/70 backdrop-blur-sm" onClick={() => setAddExistingModal(null)}>
-          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
-            <h2 className="text-2xl font-black text-[#001f3f] mb-1">Add an existing member</h2>
-            <p className="text-sm font-medium text-slate-600 mb-1">Into the <strong>{addExistingModal.familyName}</strong>.</p>
-            <p className="text-xs font-medium text-slate-600 mb-5">Use this when the person already has a file. It moves their record into this family instead of creating a second one.</p>
-
-            <input autoFocus className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-[#1080ad] font-medium text-[#001f3f] placeholder-slate-400" placeholder="Search by name or member ID..." value={addExistingSearch} onChange={e => setAddExistingSearch(e.target.value)} />
-
-            <div className="mt-4 max-h-72 overflow-y-auto space-y-2">
-              {q.length < 2 && <p className="text-sm font-medium text-slate-600 italic py-6 text-center">Type at least two letters to search.</p>}
-              {q.length >= 2 && candidates.length === 0 && <p className="text-sm font-medium text-slate-600 italic py-6 text-center">No match. Anyone already in this family is left out of the list.</p>}
-              {candidates.map(function(m) { return (
-                <button key={m.airtableId} onClick={() => addExistingToFamily(m)} className="w-full flex justify-between items-center bg-white border border-slate-200 rounded-xl px-4 py-3 text-left hover:border-[#1080ad] transition-colors">
-                  <div>
-                    <p className="font-black text-[#001f3f]">{m.firstName} {m.lastName}</p>
-                    <p className="text-[11px] font-bold text-slate-600">{m.id || 'no ID'} &middot; {m.type || 'no plan'} &middot; {m.center || 'no center'}{m.familyName ? ' · currently in the ' + m.familyName : ''}</p>
-                  </div>
-                  <span className="text-[10px] font-black text-[#1080ad] uppercase tracking-widest shrink-0 ml-3">Add</span>
-                </button>
-              ); })}
-            </div>
-
-            {already.length > 0 && (
-              <p className="text-[11px] font-bold text-slate-600 mt-4">Already in this family: {already.map(function(m) { return m.firstName + ' ' + m.lastName; }).join(', ')}</p>
-            )}
-
-            <button onClick={() => setAddExistingModal(null)} className="mt-6 w-full bg-slate-100 text-slate-700 py-3 rounded-xl font-bold text-sm hover:bg-slate-200 transition-colors">Close</button>
-          </div>
-        </div>);
-      })()}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#001f3f]/90 backdrop-blur-md">
            <div className="bg-white rounded-3xl w-full max-w-xl p-10 relative shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -6015,6 +5975,46 @@ if (memberBatch.length < 3 && !window.confirm('You selected ' + memberBatch.leng
           </div>
         </div>
       )}
+      {addExistingModal && (() => {
+        const q = addExistingSearch.trim().toLowerCase();
+        const candidates = q.length < 2 ? [] : members.filter(function(m) {
+          if (m.airtableId === addExistingModal.hostId) return false;
+          if (m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId) return false;
+          const hay = (m.firstName + ' ' + m.lastName + ' ' + (m.id || '')).toLowerCase();
+          return hay.indexOf(q) !== -1;
+        }).slice(0, 20);
+        const already = members.filter(function(m) { return m.familyGroupId && m.familyGroupId === addExistingModal.familyRecordId; });
+        return (
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-[#001f3f]/70 backdrop-blur-sm" onClick={() => setAddExistingModal(null)}>
+          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h2 className="text-2xl font-black text-[#001f3f] mb-1">Add an existing member</h2>
+            <p className="text-sm font-medium text-slate-600 mb-1">Into the <strong>{addExistingModal.familyName}</strong>.</p>
+            <p className="text-xs font-medium text-slate-600 mb-5">Use this when the person already has a file. It moves their record into this family instead of creating a second one.</p>
+
+            <input autoFocus className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-[#1080ad] font-medium text-[#001f3f] placeholder-slate-400" placeholder="Search by name or member ID..." value={addExistingSearch} onChange={e => setAddExistingSearch(e.target.value)} />
+
+            <div className="mt-4 max-h-72 overflow-y-auto space-y-2">
+              {q.length < 2 && <p className="text-sm font-medium text-slate-600 italic py-6 text-center">Type at least two letters to search.</p>}
+              {q.length >= 2 && candidates.length === 0 && <p className="text-sm font-medium text-slate-600 italic py-6 text-center">No match. Anyone already in this family is left out of the list.</p>}
+              {candidates.map(function(m) { return (
+                <button key={m.airtableId} onClick={() => addExistingToFamily(m)} className="w-full flex justify-between items-center bg-white border border-slate-200 rounded-xl px-4 py-3 text-left hover:border-[#1080ad] transition-colors">
+                  <div>
+                    <p className="font-black text-[#001f3f]">{m.firstName} {m.lastName}</p>
+                    <p className="text-[11px] font-bold text-slate-600">{m.id || 'no ID'} &middot; {m.type || 'no plan'} &middot; {m.center || 'no center'}{m.familyName ? ' · currently in the ' + m.familyName : ''}</p>
+                  </div>
+                  <span className="text-[10px] font-black text-[#1080ad] uppercase tracking-widest shrink-0 ml-3">Add</span>
+                </button>
+              ); })}
+            </div>
+
+            {already.length > 0 && (
+              <p className="text-[11px] font-bold text-slate-600 mt-4">Already in this family: {already.map(function(m) { return m.firstName + ' ' + m.lastName; }).join(', ')}</p>
+            )}
+
+            <button onClick={() => setAddExistingModal(null)} className="mt-6 w-full bg-slate-100 text-slate-700 py-3 rounded-xl font-bold text-sm hover:bg-slate-200 transition-colors">Close</button>
+          </div>
+        </div>);
+      })()}
     </div>
   );
 }
