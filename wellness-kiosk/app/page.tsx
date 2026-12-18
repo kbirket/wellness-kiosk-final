@@ -1416,24 +1416,53 @@ useEffect(() => { let scanner = null; if (view === 'secret_scanner' && scannerAc
           processCheckIn(decodedText, "Kiosk Camera");
           setIsScanning(false);
         };
-        const tryStart = (cam) => scanner.start(cam, config, onScan, () => {});
-        try {
-          await tryStart({ facingMode: 'user' });
-        } catch (e1) {
-          try {
-            await tryStart({ facingMode: 'environment' });
-          } catch (e2) {
-            try {
-              const cams = await Html5Qrcode.getCameras();
-              if (cams && cams.length) { await tryStart(cams[0].id); } else { throw e2; }
-            } catch (e3) {
-              if (!cancelled) {
-                setIsScanning(false);
-                setKioskMessage({ text: 'Camera unavailable', type: 'error', subtext: 'Please search your name below instead.' });
-                setTimeout(() => setKioskMessage({ text: '', type: '', subtext: '' }), 5000);
-              }
-            }
+        // Starting the camera is the slow part of a scan, and this used to always try
+        // the front camera first. On a tablet where that is not the right one, every
+        // single scan paid for a failed attempt before getting to the camera that works.
+        // Remember whichever one succeeded and lead with it next time.
+        var rememberedCam = '';
+        try { rememberedCam = localStorage.getItem('phcKioskCam') || ''; } catch (e) {}
+        const camFor = (tag) => (tag === 'user' || tag === 'environment') ? { facingMode: tag } : tag;
+        const tryStart = async (tag) => {
+          await scanner.start(camFor(tag), config, onScan, () => {});
+          // If someone closed the scanner while the camera was still coming up - which is
+          // exactly what happens when they give up and type their name instead - the old
+          // code left that camera running with nothing tracking it. The device stayed busy
+          // and the next person's scan had to fight it for the hardware.
+          if (cancelled) {
+            try { await scanner.stop(); } catch (e) {}
+            try { scanner.clear(); } catch (e) {}
+            return;
           }
+          try { localStorage.setItem('phcKioskCam', String(tag)); } catch (e) {}
+        };
+
+        var order = [];
+        if (rememberedCam) order.push(rememberedCam);
+        ['user', 'environment'].forEach(function (t) { if (order.indexOf(t) === -1) order.push(t); });
+
+        var started = false;
+        for (var oi = 0; oi < order.length && !started && !cancelled; oi++) {
+          try {
+            await tryStart(order[oi]);
+            started = true;
+          } catch (eStart) {
+            // a remembered camera that no longer exists should not slow down every future scan
+            if (order[oi] === rememberedCam) { try { localStorage.removeItem('phcKioskCam'); } catch (e) {} }
+          }
+        }
+
+        if (!started && !cancelled) {
+          try {
+            const cams = await Html5Qrcode.getCameras();
+            if (cams && cams.length) { await tryStart(cams[0].id); started = true; }
+          } catch (eList) {}
+        }
+
+        if (!started && !cancelled) {
+          setIsScanning(false);
+          setKioskMessage({ text: 'Camera unavailable', type: 'error', subtext: 'Please search your name below instead.' });
+          setTimeout(() => setKioskMessage({ text: '', type: '', subtext: '' }), 5000);
         }
       }, 300);
       return () => { cancelled = true; clearTimeout(timer); stopScanner(); };
